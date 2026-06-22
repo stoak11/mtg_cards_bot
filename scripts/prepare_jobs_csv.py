@@ -37,10 +37,10 @@ def main():
     p.add_argument("--prompts_source", default="data/prompts_source_v2.csv")
     p.add_argument("--vips_json", default="data/vip.json")
     p.add_argument("--out_jobs", default="exports/jobs_images.csv")
-    p.add_argument("--size", default="1792x1024", help="Image size (default: 1792x1024 - LANDSCAPE format DALL-E 3, ratio 1.75 pour cartes Magic)")
+    p.add_argument("--size", default="1536x1024", help="Image size (default: 1536x1024 - landscape ~1.5 ratio, matches the card art window)")
     p.add_argument("--size-square", action="store_true", help="Generate square images (1024x1024)")
-    p.add_argument("--size-portrait", action="store_true", help="Generate portrait images (1024x1792) - NON RECOMMANDÉ")
-    p.add_argument("--model", default="dall-e-3")
+    p.add_argument("--size-portrait", action="store_true", help="Generate portrait images (1024x1536)")
+    p.add_argument("--model", default="gpt-image-1")
     p.add_argument("--variants", type=int, default=1, help="1=v1 only; 3=v1..v3")
     p.add_argument("--limit", type=int, default=0, help="Limit number of cards (0 = all)")
     args = p.parse_args()
@@ -65,14 +65,13 @@ def main():
     vips = json.loads(cap.read_text(encoding="utf-8"))
     alias_map = build_alias_map(vips)
     
-    # Gérer les options de taille
-    # DALL-E 3 supporte seulement: 1024x1024, 1024x1792, 1792x1024
-    # Pour cartes Magic: PAYSAGE (1792x1024) est le format correct
+    # gpt-image-1 sizes: 1024x1024, 1536x1024 (landscape), 1024x1536 (portrait).
+    # Landscape 1536x1024 (~1.5) matches the card art window, so cropping is minimal.
     if args.size_square:
         args.size = "1024x1024"
     elif args.size_portrait:
-        args.size = "1024x1792"  # ANCIEN FORMAT - NON RECOMMANDÉ
-    # Sinon garder le défaut 1792x1024 (PAYSAGE - format correct pour cartes Magic)
+        args.size = "1024x1536"
+    # Otherwise keep the default 1536x1024 (landscape).
 
     jobs = []
     count = 0

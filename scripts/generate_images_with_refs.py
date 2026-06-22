@@ -166,20 +166,17 @@ DALLE_PREFIX = (
 DALLE_MAX_PROMPT_LENGTH = 4000  # limite API DALL-E 3
 
 
-def generate_with_dall_e(prompt: str, size: str = "1792x1024") -> bytes:
-    """Fallback DALL-E 3 (sans image de reference)."""
-    from openai import OpenAI, RateLimitError, APIError
-
+def generate_with_text_only(prompt: str, size: str = "1536x1024") -> bytes:
+    """Text-only fallback (no reference image), via gpt-image-1."""
     client = OpenAI(api_key=OPENAI_API_KEY)
     full_prompt = DALLE_PREFIX + " " + prompt
     if len(full_prompt) > DALLE_MAX_PROMPT_LENGTH:
         full_prompt = full_prompt[: DALLE_MAX_PROMPT_LENGTH - 3] + "..."
     resp = client.images.generate(
-        model="dall-e-3",
+        model="gpt-image-1",
         prompt=full_prompt,
         size=size,
-        quality="hd",
-        response_format="b64_json",
+        quality="high",
     )
     data = resp.data[0]
     if hasattr(data, "b64_json") and data.b64_json:
@@ -198,7 +195,7 @@ def main():
     p.add_argument("--jobs", required=True, help="Jobs CSV (e.g. exports/jobs_vips_only.csv)")
     p.add_argument("--output-dir", required=True, help="Output directory (e.g. images/VIP_WithRef_Generated)")
     p.add_argument("--force", action="store_true", help="Regenerate even if file exists")
-    p.add_argument("--dalle-only", action="store_true", help="Use only DALL-E 3 (no reference image edit)")
+    p.add_argument("--dalle-only", action="store_true", help="Text-to-image only (skip reference-image edit even for VIPs)")
     p.add_argument("--limit", type=int, default=None, help="Process only first N jobs (for testing)")
     args = p.parse_args()
 
@@ -234,7 +231,7 @@ def main():
     no_cap_count = (df["out_subdir"].astype(str).str.strip() == "no_vip").sum()
     cap_count = len(df) - no_cap_count
     print(f"[REF-IMAGES] Output: {out_dir}")
-    print(f"[REF-IMAGES] Jobs: {len(df)} total ({no_cap_count} no_vip -> DALL-E, {cap_count} vip -> ref+edit)")
+    print(f"[REF-IMAGES] Jobs: {len(df)} total ({no_cap_count} no_vip -> text-only, {cap_count} vip -> ref+edit)")
     print(f"[REF-IMAGES] Log: {log_path}")
     print(f"[REF-IMAGES] OpenAI images.edit (ref) for vips: {not args.dalle_only}")
     print()
@@ -278,17 +275,17 @@ def main():
                     if not OPENAI_API_KEY:
                         log({**row.to_dict(), "status": "error", "error": "No ref image and no OPENAI_API_KEY"})
                         continue
-                    print(f"  [WARN] Pas d'image reference trouvee pour {out_subdir}, fallback DALL-E")
-                    png = generate_with_dall_e(prompt_final)
+                    print(f"  [WARN] No reference image for {out_subdir}, falling back to text-only")
+                    png = generate_with_text_only(prompt_final)
                     out_path.write_bytes(png)
-                    log({**row.to_dict(), "status": "ok_dalle_fallback", "image_path": str(out_path)})
+                    log({**row.to_dict(), "status": "ok_text_only_fallback", "image_path": str(out_path)})
             else:
                 if not OPENAI_API_KEY:
                     log({**row.to_dict(), "status": "error", "error": "OPENAI_API_KEY not set"})
                     continue
-                png = generate_with_dall_e(prompt_final)
+                png = generate_with_text_only(prompt_final)
                 out_path.write_bytes(png)
-                log({**row.to_dict(), "status": "ok_dalle", "image_path": str(out_path)})
+                log({**row.to_dict(), "status": "ok_text_only", "image_path": str(out_path)})
         except Exception as e:
             err = f"{type(e).__name__}: {e}"
             print(f"  [ERROR] {filename}: {err}")

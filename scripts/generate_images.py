@@ -7,7 +7,7 @@ import pandas as pd
 import requests
 from dotenv import load_dotenv
 from tqdm import tqdm
-from openai import OpenAI, RateLimitError, APIError
+from openai import OpenAI, RateLimitError, APIError, BadRequestError
 
 load_dotenv()
 API_KEY = os.getenv("OPENAI_API_KEY")
@@ -27,6 +27,37 @@ DELAY_BETWEEN_REQUESTS = 6.0  # 6 secondes entre chaque image (augmenté pour é
 MAX_RETRIES = 5  # Plus de tentatives
 RETRY_DELAY = 10.0  # 10 secondes fixe entre retries (augmenté pour laisser l'API se stabiliser)
 
+# DALL-E 3 hard prompt limit.
+MAX_PROMPT_LENGTH = 4000
+
+# Anti-garbage guard: force a single full-frame painting with ZERO text and no
+# card layout. Prepended to every prompt so the model never renders a card
+# mock-up, borders, or gibberish "fantasy" lettering inside the art.
+ART_ONLY_PREFIX = (
+    "Output MUST be a single painted illustration only. NOT a card. NOT a photo of a card. "
+    "NO card frame, NO borders, NO title bar, NO text box, NO mana symbols, NO Magic card layout. "
+    "The image must contain ZERO text: no letters, no numbers, no words, no logos, no signs with writing. "
+    "Pure painting only, edge to edge. "
+)
+
+
+def build_full_prompt(prompt_final: str) -> str:
+    """Prefix the anti-garbage guard and clamp to the DALL-E length limit."""
+    full = ART_ONLY_PREFIX + "\n\n" + (prompt_final or "").strip()
+    if len(full) > MAX_PROMPT_LENGTH:
+        full = full[: MAX_PROMPT_LENGTH - 3] + "..."
+    return full
+
+
+def quality_for_model(model: str) -> str:
+    """Return a valid quality value for the given image model.
+
+    gpt-image-1 accepts high|medium|low|auto; dall-e-3 accepts hd|standard.
+    """
+    if (model or "").lower().startswith("gpt-image"):
+        return "high"
+    return "hd"
+
 def generate_png(model: str, prompt: str, size: str, retry_count: int = 0, quality: str = "hd") -> bytes:
     """
     Génère une image PNG via DALL-E avec retry fixe (pas exponentiel).
@@ -38,7 +69,6 @@ def generate_png(model: str, prompt: str, size: str, retry_count: int = 0, quali
             prompt=prompt,
             size=size,
             quality=quality,  # PROPOSITION 3 : Qualité HD pour meilleure qualité
-            response_format="b64_json"  # Force b64_json format
         )
         image_data = resp.data[0]
         if hasattr(image_data, 'b64_json') and image_data.b64_json:
@@ -51,6 +81,10 @@ def generate_png(model: str, prompt: str, size: str, retry_count: int = 0, quali
         else:
             raise ValueError("No image data found in response")
     
+    except BadRequestError as e:
+        # 400 = invalid request (bad param, rejected prompt). Not transient -> fail fast.
+        raise Exception(f"Bad request (not retried): {e}")
+
     except RateLimitError as e:
         # Rate limiting: attendre plus longtemps
         if retry_count < MAX_RETRIES:
@@ -76,7 +110,7 @@ def generate_png(model: str, prompt: str, size: str, retry_count: int = 0, quali
         if retry_count < MAX_RETRIES:
             print(f"  [WARN] Network timeout, waiting {RETRY_DELAY}s before retry {retry_count + 1}/{MAX_RETRIES}...")
             time.sleep(RETRY_DELAY)
-            return generate_png(model, prompt, size, retry_count + 1)
+            return generate_png(model, prompt, size, retry_count + 1, quality)
         else:
             raise Exception(f"Network timeout after {MAX_RETRIES} retries")
 
@@ -139,7 +173,7 @@ def main():
                 parts[0] = f"{int(parts[0]):03d}"
                 filename = "_".join(parts)
         
-        prompt = str(row["prompt_final"])
+        prompt = build_full_prompt(str(row["prompt_final"]))
         model = str(row["model"])
         size = str(row["size"])
 
@@ -153,8 +187,7 @@ def main():
             continue
 
         try:
-            # PROPOSITION 3 : Utiliser qualité HD pour meilleure qualité
-            png = generate_png(model=model, prompt=prompt, size=size, quality="hd")
+            png = generate_png(model=model, prompt=prompt, size=size, quality=quality_for_model(model))
             out_path.write_bytes(png)
             append_log({**row.to_dict(), "status": "ok", "image_path": str(out_path)})
         except Exception as e:
