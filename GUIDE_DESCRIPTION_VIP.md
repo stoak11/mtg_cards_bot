@@ -12,12 +12,12 @@ Pour chaque vip dans `vip.json`, remplissez `identity_notes` avec une descriptio
 
 ```json
 {
-  "Sulli": {
-    "aliases": ["sulli", "sully"],
+  "ExampleVIP": {
+    "aliases": ["example", "demo"],
     "refs": [
-      "VIP/Sulli/ref1.png",
-      "VIP/Sulli/ref2.png",
-      "VIP/Sulli/ref3.png"
+      "VIP/ExampleVIP/ref1.png",
+      "VIP/ExampleVIP/ref2.png",
+      "VIP/ExampleVIP/ref3.png"
     ],
     "identity_notes": "Face shape: oval to slightly round. Eyes: shape (almond/round), color (brown/blue/green), spacing (close-set/wide-set). Nose: shape (straight/curved), size (prominent/moderate). Mouth: shape (wide/narrow), lip fullness. Cheekbones: high/prominent or moderate. Jawline: strong/defined or softer. Hair: color (brown/black/blonde), style (curly/straight/wavy), length (short/medium/long), texture. Facial hair: beard style or clean-shaven. Skin tone: (fair/medium/olive). Distinctive features: (glasses, tattoos, moles, specific expression characteristics).",
     "wardrobe_anchor": "",
@@ -77,9 +77,9 @@ Regardez les photos de référence dans `VIP/{VIPName}/` et décrivez :
 - [ ] **Build** : mince, moyen, musclé, robuste
 - [ ] **Hauteur apparente** : petit, moyen, grand
 
-## Exemple complet pour Sulli
+## Exemple complet
 
-En regardant les photos dans `VIP/Sulli/`, créez une description comme :
+En regardant les photos dans `VIP/<name>/`, créez une description comme :
 
 ```json
 "identity_notes": "Face shape: oval with slightly rounded jawline. Eyes: almond-shaped, medium to dark brown, moderately spaced, expressive with a characteristic alert or friendly expression. Nose: straight bridge, moderate size, well-proportioned. Mouth: medium width, lips of moderate fullness, often shown with a slight smile or neutral expression. Cheekbones: moderately prominent. Jawline: defined but not angular. Hair: [color and style based on photos], [texture], [length]. Facial hair: [description based on photos]. Skin tone: [fair/medium/olive based on photos]. Distinctive features: [any notable characteristics like glasses, specific expression, etc.]."

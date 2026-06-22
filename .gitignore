@@ -40,6 +40,10 @@ data/*
 # Edition assets
 assets/
 
+# Custom set/rarity symbols are edition art -> provide your own locally
+symbols/*
+!symbols/README.md
+
 # Legacy / ad-hoc local tools
 bot_funcardmaker(old).py
 create_temp_csv.py

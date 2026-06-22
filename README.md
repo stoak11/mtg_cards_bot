@@ -54,7 +54,7 @@ bot_funcardmaker.py       # Main render bot
 scripts/                  # Engine scripts only (see scripts/README.md)
 data/cards.sample.csv     # Template catalog
 data/vip.sample.json      # Template VIP registry
-symbols/raw/              # Rarity logos
+symbols/raw/              # Rarity logos (provide your own — see symbols/README.md)
 VIP/                      # Reference photos (local, gitignored)
 images/ exports/ logs/    # Local outputs (gitignored)
 ```
