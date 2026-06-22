@@ -69,15 +69,9 @@ scripts/*
 !scripts/README.md
 !scripts/build_better_prompts_v3.py
 !scripts/prepare_jobs_csv.py
-!scripts/compile_jobs_from_catalog.py
-!scripts/filter_vip_jobs.py
 !scripts/generate_images.py
 !scripts/generate_images_with_refs.py
 !scripts/resize_to_card_format.py
-!scripts/resize_exact_magic_size.py
 !scripts/resize_for_mpc.py
 !scripts/prepare_mpc_order.py
 !scripts/analyze_vip_refs.py
-!scripts/auto_pipeline_vip.py
-!scripts/config_quality_set.py
-!scripts/inspect_funcardmaker_crop.py

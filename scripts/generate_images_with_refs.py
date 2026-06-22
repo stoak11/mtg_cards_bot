@@ -1,12 +1,12 @@
 """
-Pipeline de generation d'images avec images de reference pour les vips (OpenAI uniquement).
-- Cartes AVEC vip : OpenAI images.edit (gpt-image-1) avec image ref + input_fidelity=high -> visage preserve.
-- Cartes SANS vip : DALL-E 3 (texte seul).
-- Ref images : UNIQUEMENT photos VIP/{VIP}/ (pas Valides ni set qualite -> evite copie de poses).
+Generate card art; use reference photos for VIP cards (OpenAI only).
+- VIP cards: OpenAI images.edit (gpt-image-1) with a reference photo -> face preserved.
+- Non-VIP cards: DALL-E 3 (text only).
+- References: only photos from VIP/<name>/ (portraits give identity without imposing a pose).
 
 Usage:
   export OPENAI_API_KEY=sk-...
-  python scripts/generate_images_with_refs.py --jobs exports/jobs_test_5_vip.csv --output-dir images/Test_5_VIP
+  python scripts/generate_images_with_refs.py --jobs exports/jobs.csv --output-dir images/generated
 """
 
 import os
@@ -25,8 +25,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv()
 VIP_DIR = PROJECT_ROOT / "VIP"
-VALIDATED_DIR = PROJECT_ROOT / "images" / "Valides"
-QUALITY_SET_DIR = PROJECT_ROOT / "exports" / "Première Edition (VF)"
 LOGS_DIR = PROJECT_ROOT / "logs"
 LOGS_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -93,68 +91,6 @@ def _prompt_to_edit_scene(prompt_final: str) -> str:
     return prefix + body
 
 
-def _get_valides_image_for_vip(vip_name: str, card_number: int = None) -> Path | None:
-    """
-    Trouve une image Valides pour ce vip (PRIORITÉ).
-    Si card_number est fourni, cherche d'abord cette carte spécifique.
-    Sinon, cherche n'importe quelle carte Valides de ce vip.
-    """
-    if not VALIDATED_DIR.exists():
-        return None
-    
-    import pandas as pd
-    cards_index_path = PROJECT_ROOT / "data" / "cards_index.csv"
-    if not cards_index_path.exists():
-        return None
-    
-    try:
-        df = pd.read_csv(cards_index_path, encoding="utf-8-sig")
-        
-        # Trouver la colonne vip
-        vip_col = None
-        for col in df.columns:
-            if "vip" in col.lower() and "présent" in col.lower():
-                vip_col = col
-                break
-            elif col.lower() == "vip_name":
-                vip_col = col
-                break
-        
-        if not vip_col:
-            return None
-        
-        # Filtrer les cartes de ce vip
-        vip_cards = df[df[vip_col].str.strip().str.lower() == vip_name.lower()]
-        
-        # Si card_number fourni, chercher cette carte spécifique d'abord
-        if card_number:
-            specific_card = vip_cards[vip_cards['number'] == card_number]
-            if len(specific_card) > 0:
-                for ext in ['.jpg', '.png', '.jpeg']:
-                    img_path = VALIDATED_DIR / f"{card_number:03d}{ext}"
-                    if img_path.exists():
-                        return img_path
-                    img_path = VALIDATED_DIR / f"{card_number}{ext}"
-                    if img_path.exists():
-                        return img_path
-        
-        # Sinon, chercher n'importe quelle carte Valides de ce vip
-        for _, row in vip_cards.iterrows():
-            card_num = int(row['number'])
-            for ext in ['.jpg', '.png', '.jpeg']:
-                img_path = VALIDATED_DIR / f"{card_num:03d}{ext}"
-                if img_path.exists():
-                    return img_path
-                img_path = VALIDATED_DIR / f"{card_num}{ext}"
-                if img_path.exists():
-                    return img_path
-        
-        return None
-    except Exception as e:
-        print(f"  [WARN] Erreur recherche Valides: {e}")
-        return None
-
-
 def _get_reference_image_path(vip_name: str) -> Path | None:
     """Retourne le chemin de la premiere image de reference pour ce vip depuis VIP/ (fallback)."""
     cap_dir = VIP_DIR / vip_name
@@ -167,40 +103,12 @@ def _get_reference_image_path(vip_name: str) -> Path | None:
     return None
 
 
-def _list_quality_set_images_for_vip(vip_name: str) -> list[Path]:
-    """Liste les images du set qualité (Première Edition VF) pour ce vip."""
-    if not QUALITY_SET_DIR.exists():
-        return []
-    try:
-        df = pd.read_csv(PROJECT_ROOT / "data" / "cards_index.csv", encoding="utf-8-sig")
-        vip_col = next(
-            (c for c in df.columns if "vip" in c.lower() and "présent" in c.lower()),
-            None,
-        )
-        if not vip_col:
-            vip_col = "vip_name" if "vip_name" in df.columns else None
-        if not vip_col:
-            return []
-        vip_cards = df[df[vip_col].astype(str).str.strip().str.lower() == vip_name.lower()]
-        out: list[Path] = []
-        for _, row in vip_cards.iterrows():
-            card_num = int(row["number"])
-            for ext in (".jpg", ".png", ".jpeg"):
-                for fmt in (f"{card_num:03d}{ext}", f"{card_num}{ext}"):
-                    p = QUALITY_SET_DIR / fmt
-                    if p.exists() and p not in out:
-                        out.append(p)
-        return out
-    except Exception:
-        return []
+def _get_all_reference_images_for_vip(vip_name: str) -> list[Path]:
+    """Return the VIP/<name>/ portrait photos for this VIP.
 
-
-def _get_all_reference_images_for_vip(vip_name: str, card_number: int | None) -> list[Path]:
-    """
-    Retourne UNIQUEMENT les photos VIP/ pour ce vip (portraits).
-    On n'utilise PAS Valides ni set qualité comme ref: ces images sont des cartes Magic
-    déjà composées -> le modèle tend à copier la même pose/scène.
-    Les portraits VIP/ donnent l'identité du visage sans imposer de pose.
+    Only portraits are used as references: composed card art tends to make the
+    model copy the same pose/scene, whereas a portrait carries the face identity
+    without imposing a pose.
     """
     paths: list[Path] = []
     cap_dir = VIP_DIR / vip_name
@@ -210,48 +118,11 @@ def _get_all_reference_images_for_vip(vip_name: str, card_number: int | None) ->
     return paths
 
 
-def _list_valides_images_for_vip(vip_name: str) -> list[Path]:
-    """Liste toutes les images Valides pour ce vip."""
-    if not VALIDATED_DIR.exists():
-        return []
-    import pandas as pd
-    cards_index_path = PROJECT_ROOT / "data" / "cards_index.csv"
-    if not cards_index_path.exists():
-        return []
-    try:
-        df = pd.read_csv(cards_index_path, encoding="utf-8-sig")
-        vip_col = None
-        for col in df.columns:
-            if "vip" in col.lower() and "présent" in col.lower():
-                vip_col = col
-                break
-            elif col.lower() == "vip_name":
-                vip_col = col
-                break
-        if not vip_col:
-            return []
-        vip_cards = df[df[vip_col].str.strip().str.lower() == vip_name.lower()]
-        out: list[Path] = []
-        for _, row in vip_cards.iterrows():
-            card_num = int(row["number"])
-            for ext in [".jpg", ".png", ".jpeg"]:
-                for fmt in (f"{card_num:03d}{ext}", f"{card_num}{ext}"):
-                    p = VALIDATED_DIR / fmt
-                    if p.exists() and p not in out:
-                        out.append(p)
-        return out
-    except Exception:
-        return []
-
-
 def _pick_reference_image_for_job(
     vip_name: str, card_number: int | None, job_index: int
 ) -> tuple[Path | None, str]:
-    """
-    Choisit une photo de reference (VIP/ uniquement) pour varier entre cartes.
-    Retourne (path, source_label).
-    """
-    all_refs = _get_all_reference_images_for_vip(vip_name, card_number)
+    """Pick a VIP/ reference photo, rotating across cards for variety."""
+    all_refs = _get_all_reference_images_for_vip(vip_name)
     if not all_refs:
         return None, ""
     idx = (card_number or 0) * 7 + job_index
@@ -359,22 +230,6 @@ def main():
             log_path, mode="a", index=False, header=not wrote_header[0], encoding="utf-8"
         )
         wrote_header[0] = True
-
-    # Exclure les cartes du set qualite (deja OK)
-    quality_numbers: set[int] = set()
-    if QUALITY_SET_DIR.exists():
-        for f in list(QUALITY_SET_DIR.glob("*.png")) + list(QUALITY_SET_DIR.glob("*.jpg")):
-            m = re.match(r"^(\d+)", f.stem)
-            if m:
-                quality_numbers.add(int(m.group(1)))
-    if quality_numbers:
-        before = len(df)
-        num_col = "card_number" if "card_number" in df.columns else "number"
-        if num_col in df.columns:
-            df = df[~df[num_col].isin(quality_numbers)]
-        skipped = before - len(df)
-        if skipped > 0:
-            print(f"[REF-IMAGES] Exclus {skipped} carte(s) du set qualite (deja OK)")
 
     no_cap_count = (df["out_subdir"].astype(str).str.strip() == "no_vip").sum()
     cap_count = len(df) - no_cap_count

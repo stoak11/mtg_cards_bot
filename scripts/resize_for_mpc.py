@@ -4,8 +4,8 @@ Redimensionne les cartes PNG/JPG pour impression (MPC ou autre) :
 - Taille cible : 822x1122 px @ 300 DPI ou 1644x2244 px @ 600 DPI (même taille physique).
 - Option --dpi 300 ou 600 (défaut: 600).
 
-Exemple Première Edition VF :
-  python scripts/resize_for_mpc.py --input-dir "exports/Première Edition (VF)" --output-dir "exports_mpc/Premiere_Edition_VF" --dpi 600
+Exemple :
+  python scripts/resize_for_mpc.py --input-dir "exports/latest" --output-dir "exports_mpc/cards" --dpi 600
 """
 
 from __future__ import annotations

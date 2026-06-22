@@ -152,10 +152,10 @@ def resolve_image(card_id: str, vip: str) -> Optional[Path]:
     """
     Résout le chemin de l'image en cherchant plusieurs formats :
     - images/<vip>/001.png (format simple)
-    - images/<vip>/001_*.png (format avec nom, ex: 001_livreur_dominos.png)
+    - images/<vip>/001_*.png (format avec nom, ex: 001_forest_guide.png)
     - images/no_vip/001.png (fallback)
     - images/no_vip/001_*.png (fallback avec nom)
-    - Si IMAGES_DIR pointe vers un dossier racine (ex: "Cartes Validées"), cherche directement dedans
+    - Si IMAGES_DIR pointe vers un dossier plat, cherche directement dedans
     
     Le card_id peut être au format "001" ou "1" - on normalise à 3 chiffres.
     """
@@ -172,7 +172,7 @@ def resolve_image(card_id: str, vip: str) -> Optional[Path]:
     
     # Si IMAGES_DIR est un dossier racine (pas dans images/), chercher directement dedans
     if IMAGES_DIR.exists() and IMAGES_DIR.is_dir():
-        # Chercher directement dans le dossier racine (ex: "Validées")
+        # Chercher directement dans le dossier plat (001.png, 016.jpg, ...)
         # Format: 001.png, 001.jpg, 016.png, 016.jpg, etc. (avec ou sans zéro initial)
         # Essayer avec le format 3 chiffres (prioriser *_resized.* si présent)
         candidates.append(IMAGES_DIR / f"{cid}_resized.png")
@@ -195,7 +195,7 @@ def resolve_image(card_id: str, vip: str) -> Optional[Path]:
             all_files = list(IMAGES_DIR.glob(f"{cid_no_zero}.*"))
             candidates.extend(all_files)
     
-    # Chercher dans le dossier du vip d'abord (multi "Maxime+Stan" -> essayer "Maxime" puis "Stan")
+    # Chercher dans le dossier du vip d'abord (multi "A+B" -> essayer "A" puis "B")
     if cap:
         cap_folders = [cap]
         if "+" in cap:
@@ -1106,457 +1106,9 @@ def refresh_card_preview(page, timeout: int = 10000):
         return False
 
 
-def adjust_image_crop_to_top(page, timeout: int = 20000):
-    """
-    Ajuste le recadrage de l'image pour que le haut de l'image corresponde au haut du cadre de la carte.
-    STRATÉGIE AGRESSIVE: Ne JAMAIS utiliser "Centrer", forcer directement y1=0 avec plusieurs tentatives.
-    """
-    try:
-        print(f"    [CROP] Début du recadrage 'from the top'...")
-        
-        # Attendre que l'image soit chargée et que imgAreaSelect soit initialisé
-        page.wait_for_timeout(3000)  # Attente plus longue pour garantir l'initialisation
-        
-        # Vérifier que l'image existe
-        img = page.locator("section.fcm-panel.active img").first
-        if img.count() == 0:
-            print(f"    [ERROR] Image introuvable pour recadrage")
-            return False
-        
-        img.wait_for(state="visible", timeout=timeout)
-        page.wait_for_timeout(2000)  # Attendre que imgAreaSelect soit complètement initialisé
-        
-        # IMPORTANT: NE PAS utiliser le bouton "Centrer" qui centre l'image
-        # On va directement manipuler la sélection
-        
-        # Attendre que la zone de sélection apparaisse
-        selection_area = page.locator("div.imgareaselect-selection").first
-        max_wait = 15
-        selection_ready = False
-        for i in range(max_wait):
-            if selection_area.count() > 0:
-                try:
-                    selection_area.wait_for(state="visible", timeout=1000)
-                    selection_ready = True
-                    break
-                except:
-                    pass
-            page.wait_for_timeout(500)
-        
-        if not selection_ready:
-            print(f"    [ERROR] Zone de sélection introuvable après {max_wait*500}ms d'attente")
-            return False
-        
-        page.wait_for_timeout(1000)  # Pause supplémentaire pour la stabilité
-        
-        # Obtenir les dimensions de l'image source
-        img_info = page.evaluate("""
-            (function() {
-                var img = document.querySelector('section.fcm-panel.active img');
-                if (!img) return null;
-                return {
-                    naturalWidth: img.naturalWidth || img.width,
-                    naturalHeight: img.naturalHeight || img.height,
-                    offsetWidth: img.offsetWidth,
-                    offsetHeight: img.offsetHeight,
-                    complete: img.complete
-                };
-            })();
-        """)
-        
-        if not img_info or not img_info.get('complete'):
-            print(f"    [ERROR] Image non chargée ou informations indisponibles")
-            return False
-        
-        img_source_width = img_info['naturalWidth']
-        img_source_height = img_info['naturalHeight']
-        img_display_width = img_info['offsetWidth']
-        img_display_height = img_info['offsetHeight']
-        
-        print(f"    [DEBUG] Dimensions image source: {img_source_width}x{img_source_height}px")
-        print(f"    [DEBUG] Dimensions image affichee: {img_display_width}x{img_display_height}px")
-        
-        # Calculer le ratio de mise à l'échelle
-        scale_x = img_source_width / img_display_width if img_display_width > 0 else 1.0
-        scale_y = img_source_height / img_display_height if img_display_height > 0 else 1.0
-        print(f"    [DEBUG] Ratio echelle: x={scale_x:.3f}, y={scale_y:.3f}")
-        
-        # Obtenir la sélection actuelle
-        sel_info = page.evaluate("""
-            (function() {
-                var img = document.querySelector('section.fcm-panel.active img');
-                if (!img) return null;
-                var $img = window.jQuery ? window.jQuery(img) : null;
-                if (!$img) return null;
-                var ias = $img.data('imgAreaSelect');
-                if (!ias) return null;
-                var sel = ias.getSelection();
-                return sel;
-            })();
-        """)
-        
-        if not sel_info:
-            print(f"    [ERROR] Impossible d'obtenir la sélection imgAreaSelect")
-            return False
-        
-        sel_y1 = sel_info['y1']
-        sel_y2 = sel_info['y2']
-        sel_height = sel_y2 - sel_y1
-        sel_x1 = sel_info['x1']
-        sel_x2 = sel_info['x2']
-        sel_width = sel_x2 - sel_x1
-        
-        # CRITIQUE: Calculer le ratio d'aspect de l'image source et de la sélection
-        img_aspect_ratio = img_source_width / img_source_height if img_source_height > 0 else 1.0
-        sel_aspect_ratio = sel_width / sel_height if sel_height > 0 else 1.0
-        
-        print(f"    [DEBUG] Sélection actuelle: x1={sel_x1}, y1={sel_y1}, x2={sel_x2}, y2={sel_y2}, width={sel_width}, height={sel_height}")
-        print(f"    [DEBUG] Ratio image source: {img_aspect_ratio:.3f}, Ratio sélection: {sel_aspect_ratio:.3f}")
-        
-        # CRITIQUE: Calculer le ratio d'aspect cible pour la carte Magic (environ 2:3 = 0.667)
-        # Les cartes Magic ont généralement un ratio d'environ 488x680 pixels pour l'illustration
-        # Ratio cible: environ 0.717 (488/680)
-        target_aspect_ratio = 0.717  # Ratio typique pour les illustrations de cartes Magic
-        
-        # STRATÉGIE: Forcer y1=0 ET s'assurer que le ratio d'aspect est correct pour éviter l'étirement
-        threshold = 1  # Tolérance très stricte (1 pixel max)
-        max_attempts = 5
-        
-        for attempt in range(1, max_attempts + 1):
-            # Re-obtenir la sélection actuelle à chaque tentative
-            current_sel = page.evaluate("""
-                (function() {
-                    var img = document.querySelector('section.fcm-panel.active img');
-                    if (!img) return null;
-                    var $img = window.jQuery ? window.jQuery(img) : null;
-                    if (!$img) return null;
-                    var ias = $img.data('imgAreaSelect');
-                    if (!ias) return null;
-                    return ias.getSelection();
-                })();
-            """)
-            
-            if not current_sel:
-                print(f"    [ERROR] Tentative {attempt}: Impossible d'obtenir la sélection")
-                page.wait_for_timeout(1000)
-                continue
-            
-            current_y1 = current_sel['y1']
-            current_y2 = current_sel['y2']
-            current_height = current_y2 - current_y1
-            current_x1 = current_sel['x1']
-            current_x2 = current_sel['x2']
-            current_width = current_x2 - current_x1
-            current_ratio = current_width / current_height if current_height > 0 else 1.0
-            
-            print(f"    [DEBUG] Tentative {attempt}: y1={current_y1}, y2={current_y2}, width={current_width}, height={current_height}, ratio={current_ratio:.3f}")
-            
-            # Si y1 est déjà à 0 (ou très proche), on a réussi
-            if current_y1 <= threshold:
-                print(f"    [CROP] OK Selection positionnee correctement a y1={current_y1}px (tentative {attempt})")
-                # Régénérer pour s'assurer que c'est pris en compte
-                refresh_card_preview(page, timeout=timeout)
-                return True
-            
-            # CRITIQUE: Calculer la nouvelle sélection en préservant le ratio d'aspect
-            # Le problème: le site web étire l'image si le ratio de la sélection ne correspond pas au ratio de la carte
-            # Solution: Calculer la sélection pour qu'elle ait le même ratio que la carte Magic (0.717)
-            # ET positionner y1=0 pour cadrer depuis le haut
-            
-            new_y1 = 0
-            
-            # Ratio cible pour les cartes Magic (largeur/hauteur de l'illustration)
-            # Les illustrations Magic font environ 488x680 pixels = ratio 0.717
-            target_aspect_ratio = 0.717
-            
-            # Calculer la largeur de sélection basée sur la hauteur disponible
-            # On veut utiliser toute la hauteur disponible depuis y1=0
-            available_height = img_source_height  # Depuis y1=0 jusqu'au bas de l'image
-            
-            # Calculer la largeur correspondante pour respecter le ratio cible
-            target_width = available_height * target_aspect_ratio
-            
-            # Si la largeur calculée dépasse la largeur de l'image, ajuster
-            if target_width > img_source_width:
-                target_width = img_source_width
-                # Recalculer la hauteur pour respecter le ratio
-                available_height = target_width / target_aspect_ratio
-            
-            # Centrer horizontalement la sélection
-            new_x1 = (img_source_width - target_width) / 2
-            new_x2 = new_x1 + target_width
-            new_y2 = available_height  # Depuis y1=0
-            
-            print(f"    [DEBUG] Calcul crop: width={target_width:.1f}, height={available_height:.1f}, ratio={target_width/available_height:.3f}")
-            
-            # S'assurer que la sélection reste dans les limites
-            if new_y2 > img_source_height:
-                new_y2 = img_source_height
-                print(f"    [DEBUG] Ajustement: y2 limité à {new_y2} (hauteur image)")
-            
-            # Appliquer la nouvelle sélection avec plusieurs méthodes
-            result = page.evaluate(f"""
-                (function() {{
-                    var img = document.querySelector('section.fcm-panel.active img');
-                    if (!img) return {{success: false, error: 'Image introuvable'}};
-                    var $img = window.jQuery ? window.jQuery(img) : null;
-                    if (!$img) return {{success: false, error: 'jQuery introuvable'}};
-                    var ias = $img.data('imgAreaSelect');
-                    if (!ias) return {{success: false, error: 'imgAreaSelect introuvable'}};
-                    
-                    // CRITIQUE: Mettre à jour la sélection avec setSelection
-                    // IMPORTANT: Calculer la sélection pour qu'elle ait le ratio d'aspect de la carte Magic (0.717)
-                    // Cela garantit que l'image sera RECADRÉE et non ÉTIRÉE
-                    try {{
-                        // Ratio cible pour les cartes Magic (488x680 = 0.717)
-                        var targetRatio = 0.717;
-                        
-                        // Calculer la sélection depuis y1=0 avec le bon ratio
-                        var newY1 = 0;
-                        var maxHeight = img.naturalHeight;
-                        
-                        // Calculer la largeur basée sur la hauteur disponible
-                        var targetWidth = maxHeight * targetRatio;
-                        
-                        // Si la largeur dépasse, ajuster
-                        if (targetWidth > img.naturalWidth) {{
-                            targetWidth = img.naturalWidth;
-                            maxHeight = targetWidth / targetRatio;
-                        }}
-                        
-                        // Centrer horizontalement
-                        var newX1 = (img.naturalWidth - targetWidth) / 2;
-                        var newX2 = newX1 + targetWidth;
-                        var newY2 = maxHeight;
-                        
-                        // S'assurer que tout reste dans les limites
-                        if (newX1 < 0) {{
-                            newX1 = 0;
-                            newX2 = targetWidth;
-                        }}
-                        if (newX2 > img.naturalWidth) {{
-                            newX2 = img.naturalWidth;
-                            newX1 = newX2 - targetWidth;
-                        }}
-                        if (newY2 > img.naturalHeight) {{
-                            newY2 = img.naturalHeight;
-                        }}
-                        
-                        // Appliquer la sélection avec le ratio correct
-                        ias.setSelection(newX1, newY1, newX2, newY2, true);
-                        ias.update();
-                        
-                        // Vérifier que le ratio est correct après application
-                        var verifySel = ias.getSelection();
-                        if (verifySel) {{
-                            var verifyWidth = verifySel.x2 - verifySel.x1;
-                            var verifyHeight = verifySel.y2 - verifySel.y1;
-                            var verifyRatio = verifyWidth / verifyHeight;
-                            
-                            // Si le ratio ne correspond pas, réappliquer avec le bon ratio
-                            if (Math.abs(verifyRatio - targetRatio) > 0.01) {{
-                                // Recalculer avec le ratio correct
-                                var correctHeight = verifyHeight;
-                                var correctWidth = correctHeight * targetRatio;
-                                
-                                // S'assurer que ça reste dans les limites
-                                if (correctWidth > img.naturalWidth) {{
-                                    correctWidth = img.naturalWidth;
-                                    correctHeight = correctWidth / targetRatio;
-                                }}
-                                
-                                // Centrer horizontalement
-                                var centerX = (verifySel.x1 + verifySel.x2) / 2;
-                                var newX1_fix = centerX - correctWidth / 2;
-                                var newX2_fix = centerX + correctWidth / 2;
-                                
-                                if (newX1_fix < 0) {{
-                                    newX1_fix = 0;
-                                    newX2_fix = correctWidth;
-                                }}
-                                if (newX2_fix > img.naturalWidth) {{
-                                    newX2_fix = img.naturalWidth;
-                                    newX1_fix = img.naturalWidth - correctWidth;
-                                }}
-                                
-                                ias.setSelection(newX1_fix, 0, newX2_fix, correctHeight, true);
-                                ias.update();
-                                verifySel = ias.getSelection();
-                            }}
-                        }}
-                    }} catch (e) {{
-                        return {{success: false, error: 'setSelection failed: ' + e.message}};
-                    }}
-                    
-                    // Vérifier la sélection
-                    var newSel = ias.getSelection();
-                    if (!newSel) {{
-                        return {{success: false, error: 'getSelection returned null after setSelection'}};
-                    }}
-                    
-                    // CRITIQUE: Déclencher manuellement le callback onSelectEnd si il existe
-                    // imgAreaSelect appelle généralement onSelectEnd quand la sélection change
-                    // Le site web utilise probablement ce callback pour mettre à jour les champs cachés
-                    try {{
-                        var options = ias.getOptions();
-                        if (options && options.onSelectEnd) {{
-                            // Appeler le callback avec la nouvelle sélection
-                            options.onSelectEnd(img, newSel);
-                        }}
-                    }} catch (e) {{
-                        // Si le callback n'existe pas ou échoue, continuer quand même
-                    }}
-                    
-                    // Mettre à jour manuellement les champs cachés
-                    var cropX = document.getElementById('fcm-field-illuscrop-x');
-                    var cropY = document.getElementById('fcm-field-illuscrop-y');
-                    var cropW = document.getElementById('fcm-field-illuscrop-w');
-                    var cropH = document.getElementById('fcm-field-illuscrop-h');
-                    
-                    var cropYValue = -1;
-                    if (cropX && cropY && cropW && cropH) {{
-                        // Mettre à jour les valeurs
-                        cropX.value = newSel.x1.toString();
-                        cropY.value = newSel.y1.toString();  // CRITIQUE: y1 doit être 0
-                        cropW.value = (newSel.x2 - newSel.x1).toString();
-                        cropH.value = (newSel.y2 - newSel.y1).toString();
-                        
-                        cropYValue = parseInt(cropY.value) || -1;
-                        
-                        // Déclencher les événements pour notifier le site web
-                        ['change', 'input'].forEach(function(eventType) {{
-                            var evt = new Event(eventType, {{ bubbles: true, cancelable: true }});
-                            cropX.dispatchEvent(evt);
-                            cropY.dispatchEvent(evt);
-                            cropW.dispatchEvent(evt);
-                            cropH.dispatchEvent(evt);
-                        }});
-                    }} else {{
-                        // Si les champs n'existent pas, essayer de les trouver avec d'autres sélecteurs
-                        var allCropFields = document.querySelectorAll('[id*="illuscrop"], [name*="illuscrop"]');
-                        console.log('Champs crop trouves:', allCropFields.length);
-                    }}
-                    
-                    return {{
-                        success: true,
-                        y1: newSel.y1,
-                        y2: newSel.y2,
-                        cropY_field: cropYValue,
-                        applied: true
-                    }};
-                }})();
-            """)
-            
-            if result and result.get('success'):
-                applied_y1 = result.get('y1', -1)
-                crop_y_field = result.get('cropY_field', -1)
-                print(f"    [DEBUG] Tentative {attempt}: setSelection appliqué, y1={applied_y1}, champ cropY={crop_y_field}")
-                
-                # Vérifier que le champ caché a bien été mis à jour
-                if crop_y_field > 1:
-                    print(f"    [WARN] Le champ cropY n'est pas à 0 mais à {crop_y_field}, nouvelle tentative...")
-                    page.wait_for_timeout(500)
-                    continue
-                
-                # Attendre et vérifier plusieurs fois que la sélection reste stable à y1=0
-                # Le site web peut réinitialiser la sélection, donc on vérifie plusieurs fois
-                stable_count = 0
-                required_stable = 3  # Nécessite 3 vérifications consécutives à y1=0
-                
-                for check in range(5):  # Maximum 5 vérifications
-                    page.wait_for_timeout(600)  # Attendre entre chaque vérification
-                    
-                    verify_sel = page.evaluate(f"""
-                        (function() {{
-                            var img = document.querySelector('section.fcm-panel.active img');
-                            if (!img) return null;
-                            var $img = window.jQuery ? window.jQuery(img) : null;
-                            if (!$img) return null;
-                            var ias = $img.data('imgAreaSelect');
-                            if (!ias) return null;
-                            var sel = ias.getSelection();
-                            
-                            // CRITIQUE: Toujours forcer y1=0 dans les coordonnées de l'image source
-                            if (sel && sel.y1 > 1) {{
-                                var height = sel.y2 - sel.y1;
-                                // Forcer y1=0 dans les coordonnées de l'image source
-                                ias.setSelection(sel.x1, 0, sel.x2, height, true);
-                                ias.update();
-                                sel = ias.getSelection();
-                            }}
-                            
-                            // CRITIQUE: Mettre à jour les champs cachés avec les coordonnées CORRECTES
-                            // Le site web utilise probablement ces champs pour le crop final
-                            var cropX = document.getElementById('fcm-field-illuscrop-x');
-                            var cropY = document.getElementById('fcm-field-illuscrop-y');
-                            var cropW = document.getElementById('fcm-field-illuscrop-w');
-                            var cropH = document.getElementById('fcm-field-illuscrop-h');
-                            
-                            if (cropX && cropY && cropW && cropH && sel) {{
-                                // IMPORTANT: Les champs stockent probablement les coordonnées de l'image SOURCE
-                                // car c'est ce que imgAreaSelect utilise
-                                cropX.value = sel.x1.toString();
-                                cropY.value = sel.y1.toString();  // DOIT être 0
-                                cropW.value = (sel.x2 - sel.x1).toString();
-                                cropH.value = (sel.y2 - sel.y1).toString();
-                                
-                                // Déclencher les événements pour notifier le site web
-                                ['change', 'input'].forEach(function(eventType) {{
-                                    var evt = new Event(eventType, {{ bubbles: true, cancelable: true }});
-                                    cropX.dispatchEvent(evt);
-                                    cropY.dispatchEvent(evt);
-                                    cropW.dispatchEvent(evt);
-                                    cropH.dispatchEvent(evt);
-                                }});
-                            }}
-                            
-                            return sel;
-                        }})();
-                    """)
-                    
-                    if verify_sel:
-                        verify_y1 = verify_sel['y1']
-                        if verify_y1 <= threshold:
-                            stable_count += 1
-                            print(f"    [DEBUG] Verification {check+1}: y1={verify_y1}px (stable {stable_count}/{required_stable})")
-                            if stable_count >= required_stable:
-                                print(f"    [CROP] OK Selection stable a y1={verify_y1}px apres {check+1} verifications")
-                                # Attendre encore un peu pour être sûr
-                                page.wait_for_timeout(1000)
-                                # Régénérer la carte
-                                print(f"    [CROP] Regeneration de la carte...")
-                                refresh_card_preview(page, timeout=timeout)
-                                return True
-                        else:
-                            print(f"    [DEBUG] Verification {check+1}: y1={verify_y1}px (reinitialise, remise a 0)")
-                            stable_count = 0  # Réinitialiser le compteur
-                    else:
-                        print(f"    [DEBUG] Verification {check+1}: Impossible de verifier la selection")
-                
-                # Si on arrive ici, la sélection n'est pas restée stable
-                print(f"    [WARN] Selection non stable apres 5 verifications, regeneration quand meme...")
-                refresh_card_preview(page, timeout=timeout)
-                return False
-            else:
-                error_msg = result.get('error', 'Erreur inconnue') if result else 'Pas de résultat'
-                print(f"    [DEBUG] Tentative {attempt} échouée: {error_msg}")
-                page.wait_for_timeout(1000)
-        
-        # Si on arrive ici, toutes les tentatives ont échoué
-        print(f"    [ERROR] Échec après {max_attempts} tentatives. Régénération quand même...")
-        refresh_card_preview(page, timeout=timeout)
-        return False
-            
-    except Exception as e:
-        print(f"    [ERROR] Erreur lors du recadrage: {e}")
-        import traceback
-        print(f"    [ERROR] Traceback: {traceback.format_exc()}")
-        return False
-
-
 def resize_image_to_card_format(source_path: Path, target_path: Optional[Path] = None) -> Path:
     """
-    Redimensionne une image au format exact attendu par les cartes Magic: 488x680 pixels.
+    Redimensionne une image au format d'upload FuncardMaker: 1816x1213 pixels (paysage, ratio 1.5).
     STRATÉGIE: Crop intelligent "from the top" pour préserver le haut de l'image.
     - Si l'image est plus large que le ratio cible (0.717): crop les côtés, centrer horizontalement
     - Si l'image est plus haute que le ratio cible: crop le BAS (y=0 reste fixe), préserver toute la largeur
@@ -1664,13 +1216,13 @@ def upload_file_in_active_panel(page, file_path: Path, timeout: int = 20000, is_
         page: Page Playwright
         file_path: Chemin du fichier à uploader
         timeout: Timeout pour l'upload
-        is_illustration: Si True, redimensionne l'image à 488x680 avant upload
+        is_illustration: Si True, redimensionne l'image au format d'upload avant envoi
     """
     upload_path = file_path
     
     # Si c'est une illustration, redimensionner au format exact avant upload
     if is_illustration:
-        print(f"    [RESIZE] Redimensionnement de l'illustration au format carte (488x680)...")
+        print(f"    [RESIZE] Redimensionnement de l'illustration au format d'upload (1816x1213)...")
         upload_path = resize_image_to_card_format(file_path)
     
     inp = page.locator("section.fcm-panel.active input[type='file']").first
@@ -1783,6 +1335,42 @@ def download_from_done(page, out_path: Path, timeout: int = 60000):
 # -----------------------------
 # MAIN
 # -----------------------------
+def resolve_images_dir(arg: Optional[str]) -> Path:
+    """Resolve the --images-dir argument to a directory.
+
+    Accepts (in order): an absolute path, a path relative to the project root,
+    a path relative to images/, or a bare subfolder name matched
+    accent-insensitively inside images/ then the project root. Falls back to
+    images/ when no argument is given. The returned path is not guaranteed to
+    exist; the caller checks and reports.
+    """
+    if not arg:
+        return IMAGES_BASE_DIR
+
+    candidate = Path(arg)
+    if candidate.is_absolute():
+        return candidate
+
+    for guess in (ROOT / arg, IMAGES_BASE_DIR / arg, candidate):
+        if guess.is_dir():
+            return guess
+
+    import unicodedata
+
+    def _norm(text: str) -> str:
+        text = unicodedata.normalize("NFD", text.lower())
+        return "".join(c for c in text if unicodedata.category(c) != "Mn")
+
+    target = _norm(arg)
+    for base in (IMAGES_BASE_DIR, ROOT):
+        if base.is_dir():
+            for item in base.iterdir():
+                if item.is_dir() and _norm(item.name) == target:
+                    return item
+
+    return ROOT / arg
+
+
 def main():
     global IMAGES_DIR
     
@@ -1801,142 +1389,13 @@ def main():
     ap.add_argument("--debug", action="store_true", help="Afficher chaque étape avant execution (pour localiser un stall)")
     args = ap.parse_args()
 
-    # Configurer IMAGES_DIR selon --images-dir
-    if args.images_dir:
-        img_dir_path = Path(args.images_dir)
-        if img_dir_path.is_absolute():
-            IMAGES_DIR = img_dir_path
-        else:
-            root = Path(__file__).resolve().parent
-            found = False
-            
-            # PRIORITÉ 1: Si le chemin contient "images/", construire depuis la racine (AVANT la recherche flexible)
-            images_dir_normalized = args.images_dir.replace("\\", "/")
-            print(f"[DEBUG] args.images_dir: {repr(args.images_dir)}, normalized: {repr(images_dir_normalized)}")
-            if "images" in images_dir_normalized:
-                parts = args.images_dir.replace("\\", "/").split("/")
-                if parts[0] == "images" and len(parts) >= 2:
-                    # Construire le chemin jusqu'à images/
-                    images_base = root / "images"
-                    if images_base.exists():
-                        # Chercher le sous-dossier avec normalisation pour gérer l'encodage
-                        subdir_name = parts[1]
-                        import unicodedata
-                        def normalize(s):
-                            s = s.lower()
-                            s = unicodedata.normalize('NFD', s)
-                            return ''.join(c for c in s if unicodedata.category(c) != 'Mn')
-                        
-                        search_normalized = normalize(subdir_name)
-                        for item in images_base.iterdir():
-                            if item.is_dir():
-                                item_normalized = normalize(item.name)
-                                if item_normalized == search_normalized or item.name.lower() == subdir_name.lower():
-                                    IMAGES_DIR = item
-                                    found = True
-                                    print(f"[DEBUG] Trouvé via PRIORITÉ 1 (images/ avec normalisation): {IMAGES_DIR}")
-                                    break
-                        
-                        # Si pas trouvé, essayer le chemin direct quand même
-                        if not found:
-                            test_path = root / "/".join(parts)
-                            if test_path.exists() and test_path.is_dir():
-                                IMAGES_DIR = test_path
-                                found = True
-                                print(f"[DEBUG] Trouvé via PRIORITÉ 1 (chemin direct): {IMAGES_DIR}")
-            
-            # PRIORITÉ 2: Essayer comme chemin relatif à la racine du projet
-            if not found:
-                root_path = root / args.images_dir
-                if root_path.exists() and root_path.is_dir():
-                    IMAGES_DIR = root_path
-                    found = True
-            
-            # PRIORITÉ 3: Essayer avec le chemin tel quel (chemin absolu ou relatif au répertoire courant)
-            if not found:
-                direct_path = Path(args.images_dir)
-                if direct_path.exists() and direct_path.is_dir():
-                    IMAGES_DIR = direct_path
-                    found = True
-            
-            # PRIORITÉ 4: Sinon, relatif au dossier images/
-            if not found:
-                images_rel_path = IMAGES_BASE_DIR / args.images_dir
-                if images_rel_path.exists() and images_rel_path.is_dir():
-                    IMAGES_DIR = images_rel_path
-                    found = True
-            
-            # PRIORITÉ 5: En dernier recours, chercher dans le dossier racine avec comparaison flexible
-            # (pour gérer les problèmes d'encodage Windows/PowerShell)
-            if not found:
-                def normalize_for_comparison(s):
-                    """Normalise une chaîne pour la comparaison (enlève accents, minuscules)"""
-                    import unicodedata
-                    s = s.lower()
-                    # Décomposer les caractères Unicode et enlever les accents
-                    s = unicodedata.normalize('NFD', s)
-                    s = ''.join(c for c in s if unicodedata.category(c) != 'Mn')
-                    return s
-                
-                search_normalized = normalize_for_comparison(args.images_dir)
-                for item in root.iterdir():
-                    if item.is_dir():
-                        item_normalized = normalize_for_comparison(item.name)
-                        # Comparer les versions normalisées OU les versions originales en minuscules
-                        # NE PAS utiliser la recherche flexible si le chemin contient "images/"
-                        # car cela pourrait trouver le mauvais dossier (ex: "Cartes Validées" au lieu de "images/Validées")
-                        if "images" not in args.images_dir.replace("\\", "/"):
-                            if (item_normalized == search_normalized or 
-                                item.name.lower() == args.images_dir.lower()):
-                                IMAGES_DIR = item
-                                found = True
-                                break
-            
-            if not found:
-                # PRIORITÉ 1: Si le chemin contient "images/", construire depuis la racine
-                if "images" in args.images_dir.replace("\\", "/"):
-                    parts = args.images_dir.replace("\\", "/").split("/")
-                    if parts[0] == "images":
-                        test_path = root / "/".join(parts)
-                        if test_path.exists() and test_path.is_dir():
-                            IMAGES_DIR = test_path
-                            found = True
-                
-                # PRIORITÉ 2: Essayer comme chemin relatif à la racine du projet
-                if not found:
-                    root_path = root / args.images_dir
-                    if root_path.exists() and root_path.is_dir():
-                        IMAGES_DIR = root_path
-                        found = True
-                
-                # PRIORITÉ 3: Essayer avec le chemin tel quel (chemin absolu ou relatif au répertoire courant)
-                if not found:
-                    direct_path = Path(args.images_dir)
-                    if direct_path.exists() and direct_path.is_dir():
-                        IMAGES_DIR = direct_path
-                        found = True
-                
-                # PRIORITÉ 4: Sinon, relatif au dossier images/
-                if not found:
-                    images_rel_path = IMAGES_BASE_DIR / args.images_dir
-                    if images_rel_path.exists() and images_rel_path.is_dir():
-                        IMAGES_DIR = images_rel_path
-                        found = True
-            
-            if not found:
-                IMAGES_DIR = root / args.images_dir  # Pour l'affichage d'erreur
-    else:
-        # Par défaut, utiliser images/ directement (comportement ancien)
-        IMAGES_DIR = IMAGES_BASE_DIR
-    
+    IMAGES_DIR = resolve_images_dir(args.images_dir)
+
     if not IMAGES_DIR.exists():
-        print(f"[FATAL] Dossier d'images introuvable: {IMAGES_DIR}")
-        print(f"[DEBUG] Chemin absolu résolu: {IMAGES_DIR.resolve()}")
-        print(f"[DEBUG] Dossiers disponibles à la racine:")
-        root = Path(__file__).resolve().parent
-        for item in root.iterdir():
-            if item.is_dir() and ("valid" in item.name.lower() or "cartes" in item.name.lower()):
-                print(f"  - {item.name} (encodage: {item.name.encode('utf-8')})")
+        print(f"[FATAL] Images directory not found: {IMAGES_DIR}")
+        if IMAGES_BASE_DIR.is_dir():
+            subdirs = sorted(item.name for item in IMAGES_BASE_DIR.iterdir() if item.is_dir())
+            print(f"[HINT] Available subfolders in images/: {subdirs}")
         sys.exit(1)
     
     print(f"[IMAGES] Using images directory: {IMAGES_DIR}")
@@ -2243,7 +1702,6 @@ def main():
         browser.close()
 
     print(f"\n[DONE] Success: {ok}/{len(cards)}")
-    print(f"[DONE] Success: {ok}/{len(cards)}")
     print(f"[DONE] exports -> {exports_timestamp_dir}")
 
 

@@ -97,7 +97,7 @@ En regardant les photos dans `VIP/Sulli/`, créez une description comme :
 
 Regénérez les prompts avec :
 ```bash
-python scripts/build_better_prompts.py --limit 10
+python scripts/build_better_prompts_v3.py --limit 10
 ```
 
 Puis régénérez les images. La ressemblance devrait être **considérablement améliorée**.

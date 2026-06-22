@@ -130,38 +130,17 @@ def get_style_anchor_for_vip(vip_name: str, vip_info: dict) -> str:
 # ============================================================================
 
 def extract_modern_elements(card_name: str) -> dict:
-    """Extrait les éléments modernes/anachroniques du nom de carte."""
-    name_lower = card_name.lower()
-    elements = {
+    """Hook to inject extra scene context inferred from a card name.
+
+    Kept generic on purpose: the public engine ships no edition-specific
+    branding. Add your own keyword rules here if your cards need them.
+    """
+    return {
         "dominant_concept": "",
         "modern_element": "",
         "profession": "",
-        "integrated_concept": ""
+        "integrated_concept": "",
     }
-    integrated_parts = []
-    
-    if "dominos" in name_lower or "domino" in name_lower:
-        elements["modern_element"] = "Domino's Pizza"
-        integrated_parts.append(
-            "The character clearly wears or carries Domino's Pizza elements: "
-            "a Domino's uniform (blue shirt, baseball cap with logo) or a Domino's pizza box, "
-            "but integrated into a fantasy-medieval context. "
-            "The pizza box can be ornate or magical-looking, the uniform medievalized with fantasy armor elements, "
-            "but the Domino's branding should still be recognizable."
-        )
-    
-    if "livreur" in name_lower or "delivery" in name_lower:
-        elements["profession"] = "delivery person"
-        if "dominos" not in name_lower and "domino" not in name_lower:
-            integrated_parts.append(
-                "A delivery person or courier in medieval-fantasy clothing, "
-                "carrying packages, scrolls, or messages"
-            )
-    
-    if integrated_parts:
-        elements["integrated_concept"] = " ".join(integrated_parts)
-    
-    return elements
 
 
 def load_validated_style_reference() -> dict:
@@ -450,7 +429,7 @@ def main():
             "number": card_number,
             "name": name,
             "variant": 1,
-            "guild_color_id": str(row.get("color (Carte)", "")).strip(),
+            "color_id": str(row.get("color (Carte)", "")).strip(),
             "prompt_final": prompt,
             "filename": str(filename),
             "vip_name": vip_display,

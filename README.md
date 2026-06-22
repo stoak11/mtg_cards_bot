@@ -34,7 +34,7 @@ Place art as `images/ready/001.png` (or `images/no_vip/`, `images/<VIP>/`).
 ### Generate art (optional)
 
 ```bash
-python scripts/build_better_prompts_v3.py --cards data/cards_index.csv --out data/prompts.csv
+python scripts/build_better_prompts_v3.py --source data/cards_index.csv --out data/prompts.csv
 python scripts/prepare_jobs_csv.py --prompts_source data/prompts.csv --out_jobs exports/jobs.csv
 python scripts/generate_images_with_refs.py --jobs exports/jobs.csv --output-dir images/generated
 python scripts/resize_to_card_format.py --input images/generated --output images/ready

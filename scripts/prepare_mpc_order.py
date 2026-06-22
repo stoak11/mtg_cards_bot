@@ -1,19 +1,19 @@
 """
-PrÃ©pare une commande MPC (MakePlayingCards) pour MPC Autofill.
+Prepare a MakePlayingCards (MPC) order for MPC Autofill.
 
-GÃ©nÃ¨re un fichier XML que l'outil MPC Autofill peut ouvrir pour envoyer
-toutes les images vers MakePlayingCards.com (upload + commande automatique).
+Generates an XML file that the MPC Autofill desktop tool can open to upload all
+card images to MakePlayingCards.com and place the order.
 
-Workflow :
-  1. Redimensionner les cartes (scripts/resize_for_mpc.py) -> exports_mpc/Premiere_Edition_VF
-  2. (Optionnel) Redimensionner le dos comme les cartes : resize_for_mpc sur assets/card_back_... --dpi 600
-  3. Lancer ce script pour gÃ©nÃ©rer order.xml (--copy-cardback pour copier le dos dans le dossier)
-  4. TÃ©lÃ©charger MPC Autofill : https://mpcautofill.github.io/
-  5. Ouvrir le dossier contenant order.xml dans MPC Autofill et lancer lâ€™envoi vers MakePlayingCards
+Workflow:
+  1. Resize the cards (scripts/resize_for_mpc.py) -> exports_mpc/cards
+  2. (Optional) Resize the card back the same way: resize_for_mpc on your back image --dpi 600
+  3. Run this script to generate order.xml (--copy-cardback copies the back into the folder)
+  4. Get MPC Autofill: https://github.com/chilli-axe/mpc-autofill/releases
+  5. Open the folder containing order.xml in MPC Autofill and send to MakePlayingCards
 
-Usage :
-  python scripts/prepare_mpc_order.py --cards-dir "exports_mpc/Premiere_Edition_VF" --output order.xml
-  python scripts/prepare_mpc_order.py --cards-dir "exports_mpc/Premiere_Edition_VF" --cardback "assets/card_back_custom_edition.png"
+Usage:
+  python scripts/prepare_mpc_order.py --cards-dir "exports_mpc/cards" --output order.xml
+  python scripts/prepare_mpc_order.py --cards-dir "exports_mpc/cards" --cardback "assets/card_back.png"
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ CARDS_INDEX = PROJECT_ROOT / "data" / "cards_index.csv"
 
 # Paliers MPC typiques (nombre de cartes max par bracket)
 BRACKETS = (18, 36, 55, 108, 216, 396, 612, 792, 1008)
-# Limite MPC par commande (au-delÃ , on dÃ©coupe en plusieurs batches)
+# Limite MPC par commande (au-delà, on découpe en plusieurs batches)
 MAX_CARDS_PER_BATCH = 504
 DEFAULT_STOCK = "(S33) Superior Smooth"
-DEFAULT_CARDBACK = PROJECT_ROOT / "assets" / "card_back_custom_edition.png"
+DEFAULT_CARDBACK = PROJECT_ROOT / "assets" / "card_back.png"
 
 # Duplicateurs par rareté (exemplaires à imprimer par carte unique)
 DUPLICATORS = {
@@ -85,13 +85,13 @@ def load_rarity_map() -> dict[int, tuple[str, bool]]:
         elif rarity_raw in ("mythique", "mythic"):
             key = "mythique"
         else:
-            key = "rare"  # dÃ©faut
+            key = "rare"  # défaut
         out[n] = (key, is_basic)
     return out
 
 
 def extract_card_number_from_path(path: Path) -> int | None:
-    """Extrait le numÃ©ro de carte du nom de fichier (ex: 004_xxx.png -> 4, Copie de 091_xxx -> 91)."""
+    """Extrait le numéro de carte du nom de fichier (ex: 004_xxx.png -> 4, Copie de 091_xxx -> 91)."""
     name = path.stem + path.suffix
     m = re.search(r"(?:^|[\s_])(\d{1,3})(?=_|\.)", name)
     if m:
@@ -120,12 +120,12 @@ def expand_cards_by_rarity(
     rarity_map: dict[int, tuple[str, bool]],
 ) -> list[Path]:
     """
-    Ã‰tend la liste de cartes selon les duplicateurs par raretÃ©.
-    Retourne une liste de chemins (mÃªme chemin rÃ©pÃ©tÃ© N fois selon la raretÃ©).
-    Les cartes sans numÃ©ro ou sans entrÃ©e CSV sont traitÃ©es en 1 exemplaire.
+    Étend la liste de cartes selon les duplicateurs par rareté.
+    Retourne une liste de chemins (même chemin répété N fois selon la rareté).
+    Les cartes sans numéro ou sans entrée CSV sont traitées en 1 exemplaire.
     """
     expanded: list[Path] = []
-    # Trier par numÃ©ro de carte pour ordre dÃ©terministe
+    # Trier par numéro de carte pour ordre déterministe
     def sort_key(p: Path) -> tuple[int, str]:
         n = extract_card_number_from_path(p)
         return (n if n is not None else 9999, p.name)
@@ -156,7 +156,7 @@ def build_order_xml(
     """
     quantity = len(card_paths)
     if quantity == 0:
-        raise ValueError("Aucune carte trouvÃ©e dans le dossier.")
+        raise ValueError("Aucune carte trouvée dans le dossier.")
     if bracket is None:
         bracket = get_bracket(quantity)
 
@@ -177,7 +177,7 @@ def build_order_xml(
         ET.SubElement(card_ele, "name").text = path.name
         ET.SubElement(card_ele, "query").text = path.stem
 
-    # RÃ©fÃ©rence du dos : chemin absolu (MPC Autofill accepte les chemins locaux absolus)
+    # Référence du dos : chemin absolu (MPC Autofill accepte les chemins locaux absolus)
     ET.SubElement(root, "cardback").text = str(cardback_path.resolve())
 
     # Pretty-print
@@ -198,34 +198,34 @@ def build_order_xml(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="GÃ©nÃ¨re order.xml pour MPC Autofill (envoi des cartes vers MakePlayingCards)."
+        description="Génère order.xml pour MPC Autofill (envoi des cartes vers MakePlayingCards)."
     )
     ap.add_argument(
         "--cards-dir",
-        default="exports_mpc/Premiere_Edition_VF",
-        help="Dossier contenant les images de cartes (PNG/JPG) dÃ©jÃ  redimensionnÃ©es.",
+        default="exports_mpc/cards",
+        help="Dossier contenant les images de cartes (PNG/JPG) déjà redimensionnées.",
     )
     ap.add_argument(
         "--output",
         "-o",
         default="order.xml",
-        help="Fichier XML de sortie (dÃ©faut: order.xml dans le dossier des cartes).",
+        help="Fichier XML de sortie (défaut: order.xml dans le dossier des cartes).",
     )
     ap.add_argument(
         "--cardback",
         default=None,
-        help=f"Dos de carte (dÃ©faut: {DEFAULT_CARDBACK.relative_to(PROJECT_ROOT)}).",
+        help=f"Dos de carte (défaut: {DEFAULT_CARDBACK.relative_to(PROJECT_ROOT)}).",
     )
     ap.add_argument(
         "--bracket",
         type=int,
         default=None,
-        help=f"Paler MPC (dÃ©faut: auto selon le nombre de cartes). Valeurs typiques: {BRACKETS}.",
+        help=f"Paler MPC (défaut: auto selon le nombre de cartes). Valeurs typiques: {BRACKETS}.",
     )
     ap.add_argument(
         "--stock",
         default=DEFAULT_STOCK,
-        help=f"Type de finition MPC (dÃ©faut: {DEFAULT_STOCK}).",
+        help=f"Type de finition MPC (défaut: {DEFAULT_STOCK}).",
     )
     ap.add_argument(
         "--foil",
@@ -235,7 +235,7 @@ def main() -> int:
     ap.add_argument(
         "--copy-cardback",
         action="store_true",
-        help="Copier le dos de carte dans le dossier des cartes (cardback.png) pour tout avoir au mÃªme endroit.",
+        help="Copier le dos de carte dans le dossier des cartes (cardback.png) pour tout avoir au même endroit.",
     )
     ap.add_argument(
         "--by-rarity",
@@ -245,7 +245,7 @@ def main() -> int:
     ap.add_argument(
         "--dry-run",
         action="store_true",
-        help="Afficher ce qui serait fait sans Ã©crire le XML.",
+        help="Afficher ce qui serait fait sans écrire le XML.",
     )
     args = ap.parse_args()
 
@@ -260,11 +260,11 @@ def main() -> int:
     if not cardback.is_absolute():
         cardback = PROJECT_ROOT / cardback
     if not cardback.exists():
-        print(f"[WARN] Dos de carte introuvable: {cardback} (sera mis dans le XML quand mÃªme).")
+        print(f"[WARN] Dos de carte introuvable: {cardback} (sera mis dans le XML quand même).")
 
     card_paths = iter_card_images(cards_dir)
     if not card_paths:
-        print(f"[ERROR] Aucune image trouvÃ©e dans {cards_dir}")
+        print(f"[ERROR] Aucune image trouvée dans {cards_dir}")
         return 2
 
     if args.by_rarity:
@@ -281,13 +281,13 @@ def main() -> int:
                 if n is not None and n in rarity_map:
                     key, _ = rarity_map[n]
                     by_rarity[key] += 1
-            print("[INFO] Cartes uniques par raretÃ©:", dict(by_rarity))
+            print("[INFO] Cartes uniques par rareté:", dict(by_rarity))
             for key in ("terrains_de_base", "commune", "uncommune", "rare", "mythique"):
                 c = by_rarity.get(key, 0)
                 d = DUPLICATORS.get(key, 1)
                 if c:
                     print(f"       {key}: {c} x {d} = {c * d}")
-            print(f"[INFO] Total: {unique_count} uniques -> {len(card_paths)} cartes Ã  produire (bracket {get_bracket(len(card_paths))})")
+            print(f"[INFO] Total: {unique_count} uniques -> {len(card_paths)} cartes à produire (bracket {get_bracket(len(card_paths))})")
 
     total = len(card_paths)
     if total > MAX_CARDS_PER_BATCH:
@@ -314,10 +314,10 @@ def main() -> int:
         import shutil
         shutil.copy2(cardback, dest_back)
         cardback = dest_back
-        print(f"[OK] Dos de carte copiÃ© : {dest_back}")
+        print(f"[OK] Dos de carte copié : {dest_back}")
 
     if args.dry_run:
-        print("[DRY] Aucun fichier Ã©crit.")
+        print("[DRY] Aucun fichier écrit.")
         return 0
 
     written = []
