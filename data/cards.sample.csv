@@ -1,0 +1,4 @@
+number,name,Couleur,color (Carte),rarity,type,flavorText,text,manaCost,power,toughness,convertedManaCost,edhrecRank,edhrecSaltiness,keywords,manaValue,Types (tags),supertypes,Réalisée par,VIP présent,Prompt,Illustrateur,Contrôle Qualité Alpha,Image à reprendre
+1,Forest Guide,['G'],['G'],common,Créature — Elf,,Reach (Cette créature peut bloquer les créatures avec le vol.),{1}{G},1,2,2.0,,,['Reach'],2.0,['Elf'],[],Artist,,A hooded elf ranger in a misty ancient forest.,,
+2,Azure Sentinel,['U'],['U'],uncommon,Créature — Soldat,,Défenseur (Cette créature ne peut pas attaquer.),{2}{U},2,3,3.0,,,['Defender'],3.0,['Soldier'],[],Artist,,A blue-armored sentinel on a stormy coast.,,
+3,Rally the Watch,['W'],['W'],common,Éphémère,,Les créatures que vous contrôlez gagnent +1/+1 jusqu'à la fin du tour.,{1}{W},,,1.0,,,,1.0,[],[],Artist,,Soldiers raising banners at dawn on castle walls.,,

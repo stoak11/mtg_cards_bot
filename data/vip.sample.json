@@ -1,0 +1,11 @@
+{
+  "ExampleVIP": {
+    "aliases": ["example", "demo"],
+    "refs": [
+      "VIP/ExampleVIP/ref1.png"
+    ],
+    "identity_notes": "FANTASY CHARACTER. Adult figure. Use for testing the VIP pipeline only — replace with your own reference photos locally.",
+    "wardrobe_anchor": "",
+    "props": []
+  }
+}

@@ -1,0 +1,83 @@
+# Secrets
+.env
+credentials_drive.json
+token_drive.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# IDE
+.cursor/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local outputs
+logs/
+images/
+exports/
+exports_mpc/
+Import/
+Cartes Validées/
+
+# VIP reference photos (never commit)
+VIP/
+data/vip.json
+data/vip.json.backup
+
+# --- Private edition data (use samples as templates) ---
+data/*
+!data/cards.sample.csv
+!data/vip.sample.json
+!data/README.md
+
+# Edition assets
+assets/
+
+# Legacy / ad-hoc local tools
+bot_funcardmaker(old).py
+create_temp_csv.py
+create_temp_csv_35.py
+test_find_valid.py
+test_*.jpg
+test_*.png
+
+# Session notes (local)
+TEST_EN_COURS.md
+RELANCE_PROCESSUS_CORRIGE.md
+CHANGEMENTS_RESIZE.md
+CORRECTIONS_RESSEMBLANCE.md
+CORRECTION_LIMITE_PROMPTS.md
+GUIDE_GENERATION.md
+GUIDE_STYLE_REFERENCE.md
+PROJECT_BRIEF.md
+PROPOSITIONS_*.md
+README_GENERATION_*.md
+RETOURS_*.md
+SOLUTION*.md
+SYNTHESE_*.md
+WORKFLOW_IMAGES.md
+
+# --- Engine scripts only in public repo; edition batch scripts stay local ---
+scripts/*
+!scripts/README.md
+!scripts/build_better_prompts_v3.py
+!scripts/prepare_jobs_csv.py
+!scripts/compile_jobs_from_catalog.py
+!scripts/filter_vip_jobs.py
+!scripts/generate_images.py
+!scripts/generate_images_with_refs.py
+!scripts/resize_to_card_format.py
+!scripts/resize_exact_magic_size.py
+!scripts/resize_for_mpc.py
+!scripts/prepare_mpc_order.py
+!scripts/analyze_vip_refs.py
+!scripts/auto_pipeline_vip.py
+!scripts/config_quality_set.py
+!scripts/inspect_funcardmaker_crop.py
